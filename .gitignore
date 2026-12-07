@@ -1,0 +1,17 @@
+# Build output
+build/
+dist/
+out/
+*.class
+
+# NetBeans per-user settings
+nbproject/private/
+
+# Runtime folders created by the file transfer feature
+uploads/
+downloads/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
