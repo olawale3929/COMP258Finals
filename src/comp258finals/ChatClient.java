@@ -1,6 +1,7 @@
 package comp258finals;
 
 import java.io.*;
+import java.nio.file.Files; // used to read a whole file into a byte[]
 import java.util.ArrayList;
 
 /**
@@ -102,6 +103,22 @@ public class ChatClient extends AbstractClient {
                 quit();
             }
         }
+    }
+
+    /**
+     * Uploads a file to the server.
+     *
+     * Reads the whole file into a byte[] and sends it inside an Envelope:
+     * . The server rebuilds the file in its uploads folder.
+     *
+     */
+    public void uploadFile(File file) throws IOException {
+        // Convert the file into a byte array (the "Data" part of the Envelope)
+        byte[] contents = Files.readAllBytes(file.toPath());
+
+        // getName() gives only the file name, not the full path
+        Envelope env = new Envelope("#ftpUpload", file.getName(), contents);
+        sendToServer(env);
     }
 
     /**

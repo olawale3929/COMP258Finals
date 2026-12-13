@@ -1,5 +1,10 @@
 package comp258finals;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 
 public class EchoServer extends AbstractServer {
@@ -9,6 +14,12 @@ public class EchoServer extends AbstractServer {
      * The default port to listen on.
      */
     final public static int DEFAULT_PORT = 5555;
+
+    /**
+     * The folder (next to where the server runs) that holds uploaded files. It
+     * is created automatically on the first upload.
+     */
+    final public static String UPLOADS_FOLDER = "uploads";
 
     //Constructors ****************************************************
     /**
@@ -71,6 +82,47 @@ public class EchoServer extends AbstractServer {
             env.setArg2(users);
             this.sendDirectlyToClient(env, client);
 
+        } else if (env.getCommand().equals("#ftpUpload")) {
+            // a client is uploading a file
+            saveUploadedFile(env, client);
+        }
+    }
+
+    /**
+     * Handles the #ftpUpload command.
+     *
+     * arg1 = file name, arg2 = file contents (byte[]). Rebuilds the file inside
+     * the uploads folder, then replies to the uploader with the result. An
+     * upload with the same name as an existing file replaces it.
+     *
+     * @param env The Envelope sent by the client.
+     * @param client The client that sent it (it receives the result message).
+     */
+    private void saveUploadedFile(Envelope env, ConnectionToClient client) {
+        // Keep only the last part of the name so a client cannot write outside
+        // the uploads folder (for example "../../evil.txt" becomes "evil.txt")
+        String fileName = "";
+        if (env.getArg1() != null) {
+            fileName = new File(env.getArg1()).getName();
+        }
+
+        if (fileName.isEmpty() || fileName.equals(".") || fileName.equals("..")) {
+            sendDirectlyToClient("Upload failed: invalid file name", client);
+        } else if (!(env.getArg2() instanceof byte[])) {
+            // The Data part must be the file contents as a byte array
+            sendDirectlyToClient("Upload failed: no file data received", client);
+        } else {
+            byte[] contents = (byte[]) env.getArg2();
+            try {
+                Path uploadsFolder = Paths.get(UPLOADS_FOLDER);
+                Files.createDirectories(uploadsFolder); // does nothing if it already exists
+                Files.write(uploadsFolder.resolve(fileName), contents);
+
+                System.out.println("Saved upload: " + fileName + " (" + contents.length + " bytes)");
+                sendDirectlyToClient("Upload complete: " + fileName + " (" + contents.length + " bytes)", client);
+            } catch (IOException e) {
+                sendDirectlyToClient("Upload failed: " + e.getMessage(), client);
+            }
         }
     }
 
