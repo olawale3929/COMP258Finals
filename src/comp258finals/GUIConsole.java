@@ -36,7 +36,7 @@ public class GUIConsole extends JFrame implements ChatIF {
     private JButton quitB = new JButton("Quit");
     private JTextField portTxF = new JTextField("5555");
     private JTextField hostTxF = new JTextField("127.0.0.1");
-    private JTextField userTxF = new JTextField("        ");
+    private JTextField userTxF = new JTextField("guest"); // starts with a name so the field is never blank
     private JTextField messageTxF = new JTextField("");
     private JLabel portLB = new JLabel("Port: ", JLabel.RIGHT);
     private JLabel hostLB = new JLabel("Host: ", JLabel.RIGHT);
@@ -45,25 +45,37 @@ public class GUIConsole extends JFrame implements ChatIF {
     private JTextArea messageList = new JTextArea();
 
     public GUIConsole(String host, int port) {
-        super("Simple Chat GUI");
+        super("File Transfer Chat"); // window title (was "Simple Chat GUI")
 
-        setSize(450, 480); // wider than before to fit the file list on the right
+        setSize(480, 480); // wide enough for the file list on the right
         setLayout(new BorderLayout(5, 5));
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE); // clicking the window's X ends the program
 
         JPanel bottom = new JPanel();
+        // one soft background color for the control panels (the only color used)
+        Color panelColor = new Color(230, 240, 250);
+        bottom.setBackground(panelColor);
 
-        add("Center", messageList);
+        // The chat area: read-only, wraps long lines, and scrolls when it fills up
+        messageList.setEditable(false);
+        messageList.setLineWrap(true);
+        messageList.setWrapStyleWord(true);
+        messageList.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        add("Center", new JScrollPane(messageList));
         add("South", bottom);
 
         // Right side: the List Files and Download buttons on top, the server's files below them
         fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); // one file at a time
         JPanel filesPanel = new JPanel(new BorderLayout(5, 5));
+        filesPanel.setBackground(panelColor);
+        filesPanel.setBorder(BorderFactory.createTitledBorder("Server Files")); // labels the panel
         JPanel fileButtons = new JPanel(new GridLayout(2, 1, 5, 5)); // the two buttons stacked
+        fileButtons.setBackground(panelColor);
         fileButtons.add(listB);
         fileButtons.add(downloadB);
         filesPanel.add("North", fileButtons);
         filesPanel.add("Center", new JScrollPane(fileList)); // scrolls when there are many files
-        filesPanel.setPreferredSize(new Dimension(150, 0)); // fixed width; height follows the window
+        filesPanel.setPreferredSize(new Dimension(170, 0)); // fixed width; height follows the window
         add("East", filesPanel);
 
         // rows 7 and 8 were added for the file transfer controls
@@ -101,14 +113,37 @@ public class GUIConsole extends JFrame implements ChatIF {
         openB.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
                 if (client != null && client.isConnected()) {
-                    display("You are already connected\n");
+                    display("You are already connected");
                 } else {
                     String host = hostTxF.getText();
                     int port = Integer.parseInt(portTxF.getText());
-                    String userName = userTxF.getText();
-                    System.out.println("User Name as of OpenB:" + userName);
+                    // trim() removes any spaces typed before or after the name
+                    String userName = userTxF.getText().trim();
 
                     connectToServer(host, port, userName);
+                }
+            }
+        });
+
+        // Close: disconnect from the server but keep the window open (click Open to reconnect)
+        closeB.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (client == null || !client.isConnected()) {
+                    display("You are not connected");
+                } else {
+                    // ChatClient closes the connection and displays a notice
+                    client.handleMessageFromClientUI("#logoff");
+                }
+            }
+        });
+
+        // Quit: disconnect (if connected) and end the program
+        quitB.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (client != null) {
+                    client.quit(); // closes the connection, then ends the program
+                } else {
+                    System.exit(0); // never connected, so just end the program
                 }
             }
         });
@@ -193,7 +228,15 @@ public class GUIConsole extends JFrame implements ChatIF {
     }
 
     public void display(String message) {
-        messageList.insert(message + "\n", 0);
+        // Add the message at the bottom (newest last) and scroll down to it. Swing
+        // components should be changed on the Swing thread, and display() is also
+        // called from the connection's reader thread, so hand the work over to it.
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                messageList.append(message + "\n");
+                messageList.setCaretPosition(messageList.getDocument().getLength());
+            }
+        });
     }
 
     // Called by ChatClient when the server's file list arrives. Replaces what is
@@ -215,7 +258,6 @@ public class GUIConsole extends JFrame implements ChatIF {
 
     public void connectToServer(String host, int port, String userName) {
         try {
-            System.out.println("User Name as of C2Server:" + userName);
             client = new ChatClient(host, port, this, userName);
         } catch (IOException exception) {
             System.out.println("Error: Can't setup connection!!!!"
