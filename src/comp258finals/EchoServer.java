@@ -87,6 +87,9 @@ public class EchoServer extends AbstractServer {
         } else if (env.getCommand().equals("#ftplist")) {
             // a client wants the names of the files in the uploads folder
             sendFileList(client);
+        } else if (env.getCommand().equals("#ftpget")) {
+            // a client wants to download one file from the uploads folder
+            sendRequestedFile(env, client);
         }
     }
 
@@ -151,6 +154,40 @@ public class EchoServer extends AbstractServer {
         fileNames.sort(String.CASE_INSENSITIVE_ORDER);
 
         sendDirectlyToClient(new Envelope("#ftplist", null, fileNames), client);
+    }
+
+    /**
+     * Handles the #ftpget command.
+     *
+     * arg1 = the name of the file the client wants. Reads that file from the
+     * uploads folder and sends it back in an Envelope: command = "#ftpget",
+     * arg1 = file name, arg2 = file contents (byte[]). 
+     *
+     * @param env The Envelope sent by the client.
+     * @param client The client that asked for the file .
+     */
+    private void sendRequestedFile(Envelope env, ConnectionToClient client) {
+        // Keep only the last part of the name so a client cannot read files
+        // outside the uploads folder 
+        String fileName = "";
+        if (env.getArg1() != null) {
+            fileName = new File(env.getArg1()).getName();
+        }
+
+        // isFile() is false for a missing file, a folder, and for the names
+        File file = new File(UPLOADS_FOLDER, fileName);
+        if (!file.isFile()) {
+            sendDirectlyToClient("Download failed: file not found on the server", client);
+        } else {
+            try {
+                byte[] contents = Files.readAllBytes(file.toPath());
+
+                System.out.println("Sending download: " + fileName + " (" + contents.length + " bytes)");
+                sendDirectlyToClient(new Envelope("#ftpget", fileName, contents), client);
+            } catch (IOException e) {
+                sendDirectlyToClient("Download failed: " + e.getMessage(), client);
+            }
+        }
     }
 
     public void sendDirectlyToClient(Object message, ConnectionToClient client) {

@@ -29,6 +29,8 @@ public class GUIConsole extends JFrame implements ChatIF {
     private DefaultListModel<String> fileListModel = new DefaultListModel<>();
     // the clickable list of files on the server
     private JList<String> fileList = new JList<>(fileListModel);
+    // downloads the file that is selected in fileList
+    private JButton downloadB = new JButton("Download");
     private JButton openB = new JButton("Open");
     private JButton sendB = new JButton("Send");
     private JButton quitB = new JButton("Quit");
@@ -53,10 +55,13 @@ public class GUIConsole extends JFrame implements ChatIF {
         add("Center", messageList);
         add("South", bottom);
 
-        // Right side: the List Files button on top, the server's files below it
+        // Right side: the List Files and Download buttons on top, the server's files below them
         fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); // one file at a time
         JPanel filesPanel = new JPanel(new BorderLayout(5, 5));
-        filesPanel.add("North", listB);
+        JPanel fileButtons = new JPanel(new GridLayout(2, 1, 5, 5)); // the two buttons stacked
+        fileButtons.add(listB);
+        fileButtons.add(downloadB);
+        filesPanel.add("North", fileButtons);
         filesPanel.add("Center", new JScrollPane(fileList)); // scrolls when there are many files
         filesPanel.setPreferredSize(new Dimension(150, 0)); // fixed width; height follows the window
         add("East", filesPanel);
@@ -155,6 +160,28 @@ public class GUIConsole extends JFrame implements ChatIF {
                     // Same path as typing #ftplist. The answer arrives later and
                     // ChatClient passes it to showFileList() below.
                     client.handleMessageFromClientUI("#ftplist");
+                }
+            }
+        });
+
+        // Download: ask the server for the file selected in the list
+        downloadB.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                // null when nothing in the list is selected
+                String fileName = fileList.getSelectedValue();
+                if (fileName == null) {
+                    display("Please select a file in the list first (click List Files)");
+                } else if (client == null || !client.isConnected()) {
+                    display("You are not connected. Click Open first");
+                } else {
+                    try {
+                        // The file arrives later; ChatClient saves it in the downloads folder
+                        // and displays where it went.
+                        client.requestFile(fileName);
+                        display("Requesting " + fileName + "...");
+                    } catch (IOException ex) {
+                        display("Could not request file: " + ex.getMessage());
+                    }
                 }
             }
         });

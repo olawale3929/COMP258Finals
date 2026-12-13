@@ -2,6 +2,8 @@ package comp258finals;
 
 import java.io.*;
 import java.nio.file.Files; // used to read a whole file into a byte[]
+import java.nio.file.Path; // a location of a file or folder on disk
+import java.nio.file.Paths; // builds a Path from a text name such as "downloads"
 import java.util.ArrayList;
 
 /**
@@ -17,6 +19,12 @@ public class ChatClient extends AbstractClient {
      */
     ChatIF clientUI;
     private String userName;
+
+    /**
+     * The local folder where downloaded files are saved. It is created
+     * automatically on the first download.
+     */
+    public static final String DOWNLOADS_FOLDER = "downloads";
 
     public String getUserName() {
         return userName;
@@ -85,6 +93,9 @@ public class ChatClient extends AbstractClient {
             // Hand them to the UI to show (the UI decides how to display them)
             ArrayList<String> fileNames = (ArrayList<String>) env.getArg2();
             clientUI.showFileList(fileNames);
+        } else if (env.getCommand().equals("#ftpget")) {
+            // the server's answer to #ftpget: arg1 = file name, arg2 = file contents
+            saveDownloadedFile(env);
         }
 
     }
@@ -124,6 +135,44 @@ public class ChatClient extends AbstractClient {
         // getName() gives only the file name, not the full path
         Envelope env = new Envelope("#ftpUpload", file.getName(), contents);
         sendToServer(env);
+    }
+
+    /**
+     * Asks the server for a file from its uploads folder.
+     *
+     * Sends an Envelope: command = "#ftpget", arg1 = the file name. The file
+     * itself comes back later and is saved by saveDownloadedFile.
+     *
+     * @param fileName The name of the file to download (as shown in the list).
+     * @throws IOException if the server cannot be reached.
+     */
+    public void requestFile(String fileName) throws IOException {
+        sendToServer(new Envelope("#ftpget", fileName));
+    }
+
+    /**
+     * Saves a file the server sent back for #ftpget into the downloads folder.
+     * A file with the same name as an existing download replaces it.
+     *
+     * @param env The Envelope from the server: arg1 = file name, arg2 = contents.
+     */
+    private void saveDownloadedFile(Envelope env) {
+        // keep only the file name so the file always lands inside the downloads folder
+        String fileName = new File(env.getArg1()).getName();
+        byte[] contents = (byte[]) env.getArg2();
+
+        try {
+            Path downloadsFolder = Paths.get(DOWNLOADS_FOLDER);
+            Files.createDirectories(downloadsFolder); // does nothing if it already exists
+            Path savedFile = downloadsFolder.resolve(fileName);
+            Files.write(savedFile, contents);
+
+            // show the full path so the user can find the file
+            clientUI.display("Downloaded " + fileName + " (" + contents.length + " bytes) to "
+                    + savedFile.toAbsolutePath());
+        } catch (IOException e) {
+            clientUI.display("Could not save " + fileName + ": " + e.getMessage());
+        }
     }
 
     /**
@@ -217,6 +266,14 @@ public class ChatClient extends AbstractClient {
                 // ask the server for the list of uploaded files (no extra data needed)
                 env = new Envelope();
                 env.setCommand("#ftplist");
+            } else if (message.indexOf("#ftpget") == 0) {
+                // usage: #ftpget <file name>
+                if (message.indexOf(" ") < 0) {
+                    clientUI.display("Usage: #ftpget <file name>");
+                    return; // no file name, so there is nothing to send
+                }
+                String fileName = message.substring(message.indexOf(" ")).trim();
+                env = new Envelope("#ftpget", fileName);
             }
 
             try {
