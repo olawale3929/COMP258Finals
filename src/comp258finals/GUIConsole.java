@@ -5,6 +5,7 @@ import java.awt.event.*;
 import java.awt.*;
 import java.io.File; // Represents the file the user picks in the file chooser
 import java.io.IOException;
+import java.util.ArrayList;
 
 public class GUIConsole extends JFrame implements ChatIF {
 
@@ -22,6 +23,12 @@ public class GUIConsole extends JFrame implements ChatIF {
     private JLabel fileLB = new JLabel("No file selected");
     // caption for fileLB so the row reads Filename
     private JLabel fileTitleLB = new JLabel("File: ", JLabel.RIGHT);
+    // asks the server for the names of the files it has stored
+    private JButton listB = new JButton("List Files");
+    // holds the names shown in fileList (a JList reads its items from a model)
+    private DefaultListModel<String> fileListModel = new DefaultListModel<>();
+    // the clickable list of files on the server
+    private JList<String> fileList = new JList<>(fileListModel);
     private JButton openB = new JButton("Open");
     private JButton sendB = new JButton("Send");
     private JButton quitB = new JButton("Quit");
@@ -38,13 +45,21 @@ public class GUIConsole extends JFrame implements ChatIF {
     public GUIConsole(String host, int port) {
         super("Simple Chat GUI");
 
-        setSize(300, 480); 
+        setSize(450, 480); // wider than before to fit the file list on the right
         setLayout(new BorderLayout(5, 5));
 
         JPanel bottom = new JPanel();
 
         add("Center", messageList);
         add("South", bottom);
+
+        // Right side: the List Files button on top, the server's files below it
+        fileList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); // one file at a time
+        JPanel filesPanel = new JPanel(new BorderLayout(5, 5));
+        filesPanel.add("North", listB);
+        filesPanel.add("Center", new JScrollPane(fileList)); // scrolls when there are many files
+        filesPanel.setPreferredSize(new Dimension(150, 0)); // fixed width; height follows the window
+        add("East", filesPanel);
 
         // rows 7 and 8 were added for the file transfer controls
         bottom.setLayout(new GridLayout(8, 2, 5, 5));
@@ -131,6 +146,19 @@ public class GUIConsole extends JFrame implements ChatIF {
             }
         });
 
+        // List Files ask the server which files it has
+        listB.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (client == null || !client.isConnected()) {
+                    display("You are not connected. Click Open first");
+                } else {
+                    // Same path as typing #ftplist. The answer arrives later and
+                    // ChatClient passes it to showFileList() below.
+                    client.handleMessageFromClientUI("#ftplist");
+                }
+            }
+        });
+
     }
 
     public void send(String message) {
@@ -139,6 +167,23 @@ public class GUIConsole extends JFrame implements ChatIF {
 
     public void display(String message) {
         messageList.insert(message + "\n", 0);
+    }
+
+    // Called by ChatClient when the server's file list arrives. Replaces what is
+    // shown in the list on the right of the window.
+    @Override
+    public void showFileList(ArrayList<String> fileNames) {
+        // This runs on the connection's reader thread, but Swing components should
+        // only be changed on the Swing thread, so hand the update over to it
+        SwingUtilities.invokeLater(new Runnable() {
+            public void run() {
+                fileListModel.clear();
+                for (String name : fileNames) {
+                    fileListModel.addElement(name);
+                }
+            }
+        });
+        display("File list updated: " + fileNames.size() + " file(s) on the server");
     }
 
     public void connectToServer(String host, int port, String userName) {

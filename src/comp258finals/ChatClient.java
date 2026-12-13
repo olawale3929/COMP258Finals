@@ -80,6 +80,11 @@ public class ChatClient extends AbstractClient {
                 clientUI.display(users.get(i));
             }
 
+        } else if (env.getCommand().equals("#ftplist")) {
+            // the server's answer to #ftplist: arg2 holds the file names.
+            // Hand them to the UI to show (the UI decides how to display them)
+            ArrayList<String> fileNames = (ArrayList<String>) env.getArg2();
+            clientUI.showFileList(fileNames);
         }
 
     }
@@ -208,6 +213,10 @@ public class ChatClient extends AbstractClient {
             } else if (message.indexOf("#who") == 0) {
                 env = new Envelope();
                 env.setCommand("who");
+            } else if (message.indexOf("#ftplist") == 0) {
+                // ask the server for the list of uploaded files (no extra data needed)
+                env = new Envelope();
+                env.setCommand("#ftplist");
             }
 
             try {

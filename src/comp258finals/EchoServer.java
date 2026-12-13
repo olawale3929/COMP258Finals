@@ -16,8 +16,7 @@ public class EchoServer extends AbstractServer {
     final public static int DEFAULT_PORT = 5555;
 
     /**
-     * The folder (next to where the server runs) that holds uploaded files. It
-     * is created automatically on the first upload.
+     * The folder that holds uploaded files. It is created automatically on the first upload.
      */
     final public static String UPLOADS_FOLDER = "uploads";
 
@@ -85,22 +84,23 @@ public class EchoServer extends AbstractServer {
         } else if (env.getCommand().equals("#ftpUpload")) {
             // a client is uploading a file
             saveUploadedFile(env, client);
+        } else if (env.getCommand().equals("#ftplist")) {
+            // a client wants the names of the files in the uploads folder
+            sendFileList(client);
         }
     }
 
     /**
      * Handles the #ftpUpload command.
      *
-     * arg1 = file name, arg2 = file contents (byte[]). Rebuilds the file inside
+     * arg1 = file name, arg2 = file contents . Rebuilds the file inside
      * the uploads folder, then replies to the uploader with the result. An
      * upload with the same name as an existing file replaces it.
      *
-     * @param env The Envelope sent by the client.
-     * @param client The client that sent it (it receives the result message).
-     */
+     *   */
     private void saveUploadedFile(Envelope env, ConnectionToClient client) {
         // Keep only the last part of the name so a client cannot write outside
-        // the uploads folder (for example "../../evil.txt" becomes "evil.txt")
+        // the uploads folder 
         String fileName = "";
         if (env.getArg1() != null) {
             fileName = new File(env.getArg1()).getName();
@@ -124,6 +124,33 @@ public class EchoServer extends AbstractServer {
                 sendDirectlyToClient("Upload failed: " + e.getMessage(), client);
             }
         }
+    }
+
+    /**
+     * Handles the #ftplist command.
+     *
+     * Collects the names of the files in the uploads folder and sends them back
+     * to the client that asked, in an Envelope:
+     
+     * */
+    private void sendFileList(ConnectionToClient client) {
+        ArrayList<String> fileNames = new ArrayList<>();
+
+        // listFiles() returns null when the folder does not exist yet  so that case just gives an empty list
+        File[] files = new File(UPLOADS_FOLDER).listFiles();
+        if (files != null) {
+            for (File file : files) {
+                // skip sub-folders; only real files can be downloaded later
+                if (file.isFile()) {
+                    fileNames.add(file.getName());
+                }
+            }
+        }
+
+        // the operating system does not promise any order, so sort for a stable list
+        fileNames.sort(String.CASE_INSENSITIVE_ORDER);
+
+        sendDirectlyToClient(new Envelope("#ftplist", null, fileNames), client);
     }
 
     public void sendDirectlyToClient(Object message, ConnectionToClient client) {
